@@ -1,0 +1,5 @@
+@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.structured_errors
+program_started	0
+move	7
+@error_raised	runtime	4	wrong-type-arg	Wrong type argument in position 1 (expecting pair): ()	file	main.scm	start_column	3	raw	main.scm:4:2: In procedure car: Wrong type argument in position 1 (expecting pair): ()
+@error_frame_added	4	main.scm	
