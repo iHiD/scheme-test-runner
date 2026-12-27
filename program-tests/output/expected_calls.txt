@@ -1,0 +1,10 @@
+@launched	tests.results_per_test	tests.task_ids	programs.stdout	programs.stdout_per_line
+@stdout_written	4	Hello, 
+@stdout_written	5	maze
+@stdout_written	8	\n
+program_started	0
+move	9
+@stdout_written	10	"a\\tb"
+@stdout_written	11	2 moves\n
+@stdout_written	12	1
+@stdout_written	12	2

@@ -50,7 +50,19 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.stdout_per_line`, separated by tabs.
+
+Each print reaches the caller as `@stdout_written`, with the line of `main.scm` that printed it and the text, in order with the world's calls.
+The text goes to the calls pipe in place of the program's output.
+A print is a call to `display`, `write`, `newline`, `write-char`, `write-string`, `write-line`, `format`, `simple-format`, `put-string`, `put-char`, `put-datum` or `pretty-print`, and each call is one event.
+A print inside a function names the line in the function.
+Anything else written to the output, such as by a library, names the innermost line of `main.scm` on Guile's stack, which a tail call can leave out, so it can name the line that called the function.
+
+`bin/build-program.sh` compiles `main.scm` with `bin/compile-program.scm`, which expands each top-level form as `guild compile` does, and hands the expanded form to each pass in `bin/pass-*.scm`.
+`bin/pass-stdout.scm` turns each print, such as `(display x)` on line 5, into `(on-line 5 display x)`, and starts the program with a call to `start!`.
+Both are in `bin/stdout-lines.scm`, which the build compiles into the program's folder.
+`start!` puts a port in place of the program's output, and `on-line` gathers what the print writes to it and sends it as one event.
+If this compile fails, the build compiles `main.scm` with `guild compile`, so a program that doesn't compile gives guild's own error.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 

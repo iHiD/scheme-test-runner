@@ -8,7 +8,8 @@
 
 # Output:
 # The compiler's error output and exit code.
-# Each .scm file in the folder is compiled to a .go file next to it.
+# Each .scm file in the folder is compiled to a .go file next to it, and main.scm is
+# compiled with the passes in bin/pass-*.scm (see bin/compile-program.scm).
 
 # Example:
 # ./bin/build-program.sh path/to/program/folder/
@@ -19,8 +20,10 @@ if [ -z "$1" ]; then
 fi
 
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    printf '@launched\ttests.results_per_test\ttests.task_ids\tprograms.stdout\tprograms.stdout_per_line\n' > "${INTEROP_CALLS}"
 fi
+
+bin_dir="$(cd "$(dirname "$0")" && pwd)"
 
 cd "$1" || exit 1
 
@@ -30,4 +33,14 @@ for file in *.scm; do
     guild compile -L . -o "${file%.scm}.go" "${file}" > /dev/null || exit $?
 done
 
-guild compile -L . -o main.go main.scm > /dev/null
+# Each pass in bin/pass-*.scm rewrites main.scm as bin/compile-program.scm compiles it.
+# If that compile fails, guild compiles main.scm on its own, so a program that doesn't
+# compile gives guild's own error.
+errors=$(mktemp)
+if guile -L . -C . "${bin_dir}/compile-program.scm" main.scm main.go 2> "${errors}"; then
+    cat "${errors}" >&2
+    rm "${errors}"
+else
+    rm "${errors}"
+    guild compile -L . -o main.go main.scm > /dev/null
+fi
