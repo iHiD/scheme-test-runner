@@ -4,6 +4,8 @@
 !bin/run.sh
 !bin/run-tests.sh
 !bin/env.sh
+!bin/build-program.sh
+!bin/run-program.sh
 
 !code/
 !code/*

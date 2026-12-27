@@ -37,6 +37,21 @@ Running the fixtures in Docker (`bin/run-tests-in-docker.sh`) leaves
 so the diffs compare stale results. Run `make clean-results` when
 switching between Docker and local runs.
 
+## Run a program
+
+A caller that runs one program several times builds it once, so building and running are two scripts.
+
+`./bin/build-program.sh <program-dir>` compiles each `.scm` file in that folder with `guild compile`, and leaves a `.go` file next to it.
+The entry file is `main.scm`.
+Its error output and exit code are the compiler's, so a program that doesn't compile gives an exit code other than 0.
+
+`./bin/run-program.sh <program-dir>` runs that program once by loading `main.go` with `guile`.
+The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script.
+The program inherits them, and its library uses them to send each call to the caller and read the reply.
+The program's output, error output and exit code are its own.
+
+`./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
+
 ## todo
 
 Most of the requirements should be implemented. One that isn't is
