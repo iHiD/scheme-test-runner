@@ -50,7 +50,7 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.executed_lines`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.executed_lines` and `programs.structured_errors`, separated by tabs.
 
 While the program runs, it sends each line of `main.scm` before the line runs, as `@line_started` and the line.
 A line starts at each form that runs as a step of its own: a top-level form, each form in a body, each branch of an `if`, each clause of a `cond` and each binding of a `let`.
@@ -68,6 +68,18 @@ If this compile fails, the build compiles `main.scm` with `guild compile`, so a 
 The error output of a program that fails is the same as without the trace.
 The image compiles `bin/pass-lines.scm` and `bin/line-trace.scm` once, with `guile /opt/test-runner/bin/compile-program.scm --prepare` in the Dockerfile, because compiling them on every build would add about 0.5 s to it.
 A 10,000-line trace of a loop that sets two variables on each turn takes about 0.8 seconds.
+
+If `main.scm` doesn't compile, the build also sends the error on the calls pipe as `@error_raised`, with the kind `syntax`, the line, the type, the message, and `file`, `start_column` and `raw`.
+The type is `read-error` when Guile can't read the code, as with a missing bracket, and `syntax-error` when a form such as `let` is written wrongly.
+`bin/compile-error.awk` reads these from guild's output, which is still printed as before.
+Any other compile error, such as a module that doesn't exist, has the kind `compile` and no line.
+
+If the program stops with an error that nothing catches, it sends `@error_raised` with the kind `runtime`, then one `@error_frame_added` for each place in `main.scm` that was running, innermost first.
+The type is the error's key, such as `wrong-type-arg`, `unbound-variable` or `misc-error` (from `error`), and the message is the one Guile prints, without the place and the procedure.
+`bin/run-program.sh` runs the program inside `report-errors`, from `bin/report-errors.scm`, which sends the events and then prints the error as Guile does, with the same backtrace below the runner's own frames.
+Guile inlines small procedures when it compiles, so a backtrace, and the frames sent, often have fewer places than the code has calls.
+A procedure that Guile has no name for, such as the top level, has an empty name.
+The program's `exit` sends no error.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 

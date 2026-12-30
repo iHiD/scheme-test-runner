@@ -78,12 +78,12 @@ check "maze: output" "$(cat "${work_dir}/output")" "Finished"
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines,@line_started 1,@line_started 3,program_started 0,move 3,"
+check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines programs.structured_errors,@line_started 1,@line_started 3,program_started 0,move 3,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines,@line_started 1,@line_started 3,program_started 0,move 3,"
+check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines programs.structured_errors,@line_started 1,@line_started 3,program_started 0,move 3,"
 check "maze, done: exit code" "${program_exit_code}" 0
 
 echo "lines: each line that runs, and each variable that a line sets"
@@ -105,6 +105,18 @@ check "long: line events" "$(grep -c '^@line_started' "${work_dir}/received")" 2
 check "long: last events" "$(tail -n 3 "${work_dir}/received" | tr '\n\t' ', ')" "@lines_stopped 2,program_started 0,move 3,"
 check "long: exit code" "${program_exit_code}" 0
 
+echo "runtime-error: the error and the place in main.scm come back as data"
+build_program program-tests/runtime-error
+check "runtime-error: build exit code" "${build_exit_code}" 0
+rm "${work_dir}"/program/*.scm
+run_program 'ok'
+diff "${work_dir}/received" program-tests/runtime-error/expected_calls.txt || exit_code=1
+check "runtime-error: exit code" "${program_exit_code}" 1
+grep -q "main.scm:4:2: In procedure car" "${work_dir}/output" || {
+    echo "runtime-error: the output doesn't have Guile's error"
+    exit_code=1
+}
+
 echo "does-not-compile: the compiler's error and exit code come back from the build"
 build_program program-tests/does-not-compile
 check "does-not-compile: build exit code" "${build_exit_code}" 1
@@ -113,6 +125,10 @@ grep -q "main.scm:4:2: let: bad let" "${work_dir}/build-output" || {
     cat "${work_dir}/build-output"
     exit_code=1
 }
+
+echo "does-not-compile: the build also sends the error as data"
+INTEROP_CALLS="${work_dir}/build-calls" bin/build-program.sh "${work_dir}/program" > /dev/null 2>&1
+check "does-not-compile: error event" "$(sed -n 2p "${work_dir}/build-calls" | cut -f 1-8)" "$(printf '@error_raised\tsyntax\t4\tsyntax-error\tlet: bad let in form (let ((count steps 1)) count)\tfile\tmain.scm\tstart_column')"
 
 echo "does-not-compile: a program that wasn't built doesn't run"
 run_program 'ok'
