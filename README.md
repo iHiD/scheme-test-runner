@@ -63,9 +63,10 @@ After 10,000 lines the program sends `@lines_stopped` and the line, and carries 
 Guile has no hook that is called on each line of compiled code, so `bin/build-program.sh` compiles `main.scm` with `bin/compile-program.scm`.
 It expands each top-level form as `guild compile` does, and hands the expanded form to each pass in `bin/pass-*.scm`.
 `bin/pass-lines.scm` puts calls to the procedures in `bin/line-trace.scm` between the steps of the expanded code.
-The build compiles `bin/line-trace.scm` into the program's folder too, so the program needs nothing outside its folder.
+The build copies the compiled `bin/line-trace.scm` into the program's folder too, so the program needs nothing outside its folder.
 If this compile fails, the build compiles `main.scm` with `guild compile`, so a program that doesn't compile gives guild's own error.
 The error output of a program that fails is the same as without the trace.
+The image compiles `bin/pass-lines.scm` and `bin/line-trace.scm` once, with `guile /opt/test-runner/bin/compile-program.scm --prepare` in the Dockerfile, because compiling them on every build would add about 0.5 s to it.
 A 10,000-line trace of a loop that sets two variables on each turn takes about 0.8 seconds.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
