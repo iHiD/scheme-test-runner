@@ -74,16 +74,17 @@ echo "maze: comparing the calls to expected_calls.txt"
 run_program 'ok\ttrue'
 diff "${work_dir}/received" program-tests/maze/expected_calls.txt || exit_code=1
 check "maze: exit code" "${program_exit_code}" 0
-check "maze: output" "$(cat "${work_dir}/output")" "Finished"
+# The program's output reaches the caller as @stdout_written, in place of its output.
+check "maze: output" "$(cat "${work_dir}/output")" ""
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines programs.structured_errors,@line_started 1,@line_started 3,program_started 0,move 3,"
+check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines programs.structured_errors programs.stdout_per_line,@line_started 1,@line_started 3,program_started 0,move 3,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines programs.structured_errors,@line_started 1,@line_started 3,program_started 0,move 3,"
+check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines programs.structured_errors programs.stdout_per_line,@line_started 1,@line_started 3,program_started 0,move 3,"
 check "maze, done: exit code" "${program_exit_code}" 0
 
 echo "lines: each line that runs, and each variable that a line sets"
@@ -104,6 +105,16 @@ run_program 'ok'
 check "long: line events" "$(grep -c '^@line_started' "${work_dir}/received")" 2
 check "long: last events" "$(tail -n 3 "${work_dir}/received" | tr '\n\t' ', ')" "@lines_stopped 2,program_started 0,move 3,"
 check "long: exit code" "${program_exit_code}" 0
+
+echo "output: each print comes with the line that printed it"
+build_program program-tests/output
+check "output: build exit code" "${build_exit_code}" 0
+check "output: build output" "$(cat "${work_dir}/build-output")" ""
+rm "${work_dir}"/program/*.scm
+run_program 'ok'
+diff "${work_dir}/received" program-tests/output/expected_calls.txt || exit_code=1
+check "output: exit code" "${program_exit_code}" 0
+check "output: output" "$(cat "${work_dir}/output")" ""
 
 echo "runtime-error: the error and the place in main.scm come back as data"
 build_program program-tests/runtime-error

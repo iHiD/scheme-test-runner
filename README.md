@@ -50,7 +50,7 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.executed_lines` and `programs.structured_errors`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout`, `programs.executed_lines`, `programs.structured_errors` and `programs.stdout_per_line`, separated by tabs.
 
 While the program runs, it sends each line of `main.scm` before the line runs, as `@line_started` and the line.
 A line starts at each form that runs as a step of its own: a top-level form, each form in a body, each branch of an `if`, each clause of a `cond` and each binding of a `let`.
@@ -68,6 +68,18 @@ If this compile fails, the build compiles `main.scm` with `guild compile`, so a 
 The error output of a program that fails is the same as without the trace.
 The image compiles `bin/pass-lines.scm` and `bin/line-trace.scm` once, with `guile /opt/test-runner/bin/compile-program.scm --prepare` in the Dockerfile, because compiling them on every build would add about 0.5 s to it.
 A 10,000-line trace of a loop that sets two variables on each turn takes about 0.8 seconds.
+
+Each print reaches the caller as `@stdout_written`, with the line of `main.scm` that printed it and the text, in order with the world's calls.
+The text goes to the calls pipe in place of the program's output.
+A print is a call to `display`, `write`, `newline`, `write-char`, `write-string`, `write-line`, `format`, `simple-format`, `put-string`, `put-char`, `put-datum` or `pretty-print`, and each call is one event.
+A print inside a function names the line in the function.
+Anything else written to the output, such as by a library, names the innermost line of `main.scm` on Guile's stack, which a tail call can leave out, so it can name the line that called the function.
+
+`bin/build-program.sh` compiles `main.scm` with `bin/compile-program.scm`, which expands each top-level form as `guild compile` does, and hands the expanded form to each pass in `bin/pass-*.scm`.
+`bin/pass-stdout.scm` turns each print, such as `(display x)` on line 5, into `(on-line 5 display x)`, and starts the program with a call to `start!`.
+Both are in `bin/stdout-lines.scm`, and the build copies its compiled form into the program's folder.
+The image compiles `bin/pass-stdout.scm` and `bin/stdout-lines.scm` once, with `guile /opt/test-runner/bin/compile-program.scm --prepare` in the Dockerfile, because compiling them on every build would add about 0.4 s to it.
+`start!` puts a port in place of the program's output, and `on-line` gathers what the print writes to it and sends it as one event.
 
 If `main.scm` doesn't compile, the build also sends the error on the calls pipe as `@error_raised`, with the kind `syntax`, the line, the type, the message, and `file`, `start_column` and `raw`.
 The type is `read-error` when Guile can't read the code, as with a missing bracket, and `syntax-error` when a form such as `let` is written wrongly.
