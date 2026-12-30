@@ -60,7 +60,8 @@ Anything else written to the output, such as by a library, names the innermost l
 
 `bin/build-program.sh` compiles `main.scm` with `bin/compile-program.scm`, which expands each top-level form as `guild compile` does, and hands the expanded form to each pass in `bin/pass-*.scm`.
 `bin/pass-stdout.scm` turns each print, such as `(display x)` on line 5, into `(on-line 5 display x)`, and starts the program with a call to `start!`.
-Both are in `bin/stdout-lines.scm`, which the build compiles into the program's folder.
+Both are in `bin/stdout-lines.scm`, and the build copies its compiled form into the program's folder.
+The image compiles `bin/pass-stdout.scm` and `bin/stdout-lines.scm` once, with `guile /opt/test-runner/bin/compile-program.scm --prepare` in the Dockerfile, because compiling them on every build would add about 0.4 s to it.
 `start!` puts a port in place of the program's output, and `on-line` gathers what the print writes to it and sends it as one event.
 If this compile fails, the build compiles `main.scm` with `guild compile`, so a program that doesn't compile gives guild's own error.
 

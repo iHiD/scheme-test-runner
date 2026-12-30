@@ -27,5 +27,6 @@ ENV GUILE_AUTO_COMPILE=0
 WORKDIR /opt/test-runner
 COPY bin/ bin/
 COPY code/ code/
+RUN guile /opt/test-runner/bin/compile-program.scm --prepare
 
 ENTRYPOINT ["/opt/test-runner/bin/run.sh"]
