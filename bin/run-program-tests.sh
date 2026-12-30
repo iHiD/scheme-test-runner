@@ -35,8 +35,10 @@ run_program() {
     program=$!
 
     # A program that never opens the pipes would leave these opens waiting, so they run in the background.
+    # The engine opens the replies pipe for reading and writing, so a program can send many lines before
+    # it opens the pipe to read its first reply, and this does the same.
     (
-        exec 3< "${work_dir}/calls" 4> "${work_dir}/replies"
+        exec 3< "${work_dir}/calls" 4<> "${work_dir}/replies"
         while IFS= read -r call <&3; do
             echo "${call}" >> "${work_dir}/received"
             case "${call}" in @*) continue ;; esac
@@ -76,13 +78,32 @@ check "maze: output" "$(cat "${work_dir}/output")" "Finished"
 
 echo "maze: a failed call stops the program"
 run_program 'error\tYou walked into a wall'
-check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout,program_started 0,move 3,"
+check "maze, failed call: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines,@line_started 1,@line_started 3,program_started 0,move 3,"
 check "maze, failed call: exit code" "${program_exit_code}" 1
 
 echo "maze: a done reply ends the program"
 run_program 'done'
-check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout,program_started 0,move 3,"
+check "maze, done: calls" "$(tr '\n\t' ', ' < "${work_dir}/received")" "@launched tests.results_per_test tests.task_ids programs.stdout programs.executed_lines,@line_started 1,@line_started 3,program_started 0,move 3,"
 check "maze, done: exit code" "${program_exit_code}" 0
+
+echo "lines: each line that runs, and each variable that a line sets"
+build_program program-tests/lines
+check "lines: build exit code" "${build_exit_code}" 0
+check "lines: build output" "$(cat "${work_dir}/build-output")" ""
+rm "${work_dir}"/program/*.scm
+run_program 'ok\ttrue'
+diff "${work_dir}/received" program-tests/lines/expected_calls.txt || exit_code=1
+check "lines: exit code" "${program_exit_code}" 0
+
+echo "lines: the trace stops after 10,000 lines, and the program carries on"
+mkdir "${work_dir}/long"
+cp program-tests/maze/interop.scm program-tests/maze/maze.scm "${work_dir}/long/"
+printf '(import (maze))\n(do ((i 0 (+ i 1))) ((= i 20000)))\n(move)\n' > "${work_dir}/long/main.scm"
+build_program "${work_dir}/long"
+run_program 'ok'
+check "long: line events" "$(grep -c '^@line_started' "${work_dir}/received")" 2
+check "long: last events" "$(tail -n 3 "${work_dir}/received" | tr '\n\t' ', ')" "@lines_stopped 2,program_started 0,move 3,"
+check "long: exit code" "${program_exit_code}" 0
 
 echo "does-not-compile: the compiler's error and exit code come back from the build"
 build_program program-tests/does-not-compile

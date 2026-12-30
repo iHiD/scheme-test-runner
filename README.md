@@ -50,7 +50,24 @@ The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named 
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids` and `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test`, `tests.task_ids`, `programs.stdout` and `programs.executed_lines`, separated by tabs.
+
+While the program runs, it sends each line of `main.scm` before the line runs, as `@line_started` and the line.
+A line starts at each form that runs as a step of its own: a top-level form, each form in a body, each branch of an `if`, each clause of a `cond` and each binding of a `let`.
+Several forms on one line make one `@line_started`.
+When a line gives a variable a value, with `define`, `set!`, `let` or an internal `define`, the program sends `@variable_changed`, the line, the name and the value as `write` shows it, cut to 100 characters.
+Procedures are left out, and so are names that a macro made, such as the loop of a `do`.
+Each time a function is called, its first line starts again, and its parameters are sent against that line, so each turn of a `do` or a named `let` sends its variables.
+After 10,000 lines the program sends `@lines_stopped` and the line, and carries on without being traced.
+
+Guile has no hook that is called on each line of compiled code, so `bin/build-program.sh` compiles `main.scm` with `bin/compile-program.scm`.
+It expands each top-level form as `guild compile` does, and hands the expanded form to each pass in `bin/pass-*.scm`.
+`bin/pass-lines.scm` puts calls to the procedures in `bin/line-trace.scm` between the steps of the expanded code.
+The build copies the compiled `bin/line-trace.scm` into the program's folder too, so the program needs nothing outside its folder.
+If this compile fails, the build compiles `main.scm` with `guild compile`, so a program that doesn't compile gives guild's own error.
+The error output of a program that fails is the same as without the trace.
+The image compiles `bin/pass-lines.scm` and `bin/line-trace.scm` once, with `guile /opt/test-runner/bin/compile-program.scm --prepare` in the Dockerfile, because compiling them on every build would add about 0.5 s to it.
+A 10,000-line trace of a loop that sets two variables on each turn takes about 0.8 seconds.
 
 `./bin/run-tests-in-docker.sh` also runs `bin/run-program-tests.sh`, which builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
